@@ -101,10 +101,10 @@ dependencies:
       ref: master
   collection: ^1.18.0
   search_engine:
-    path: ../otzaria_search_engine
-      #git:
-      #url: https://github.com/Sivan22/otzaria_search_engine
-    #ref: use-regex
+    #path: ../search_engine
+    git:
+      url: https://github.com/EliyaFishman/otzaria_search_engine
+      ref: improved_index
   window_manager: ^0.5.1
   flutter_spinbox: ^0.13.1
   toggle_switch: ^2.3.0
