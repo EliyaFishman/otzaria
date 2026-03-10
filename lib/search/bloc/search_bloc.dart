@@ -140,6 +140,7 @@ class SearchBloc extends Bloc<SearchEvent, SearchState> {
       customSpacing: event.customSpacing,
       alternativeWords: event.alternativeWords,
       searchOptions: event.searchOptions,
+      fetchText: false,
     );
 
     // Ignore stale results if query changed while searching

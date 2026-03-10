@@ -98,9 +98,22 @@ class SnippetBuilder {
 
     // 3. מציאת כל ההתאמות של כל המילים בטקסט המקורי
     final List<Match> allMatches = [];
+    // יצירת גרסה של הטקסט ללא ניקוד לצורך חיפוש ההתאמות
+    final String plainTextWithoutNikud =
+        plainText.replaceAll(RegExp(r'[\u0591-\u05C7]'), '');
+
     for (final term in searchTerms) {
       final regex = RegExp(RegExp.escape(term), caseSensitive: false);
-      allMatches.addAll(regex.allMatches(plainText));
+
+      // מחפשים בטקסט ללא ניקוד
+      final matchesWithoutNikud = regex.allMatches(plainTextWithoutNikud);
+
+      for (final match in matchesWithoutNikud) {
+        // ממפים את האינדקסים חזרה לטקסט עם הניקוד
+        final start = _mapIndexBack(plainText, match.start);
+        final end = _mapIndexBack(plainText, match.end);
+        allMatches.add(_CustomMatch(start, end, plainText.substring(start, end)));
+      }
     }
 
     if (allMatches.isEmpty) {
@@ -225,23 +238,32 @@ class SnippetBuilder {
     final List<InlineSpan> spans = [];
     int currentPosition = 0;
 
+    // יצירת גרסה ללא ניקוד לצורך חיפוש ההתאמה לצורך ההדגשה
+    final String textWithoutNikud =
+        text.replaceAll(RegExp(r'[\u0591-\u05C7]'), '');
+
     final highlightRegex = RegExp(
       searchTerms.map(RegExp.escape).join('|'),
       caseSensitive: false,
     );
 
-    for (final match in highlightRegex.allMatches(text)) {
-      if (match.start > currentPosition) {
+    final matches = highlightRegex.allMatches(textWithoutNikud);
+
+    for (final match in matches) {
+      final start = _mapIndexBack(text, match.start);
+      final end = _mapIndexBack(text, match.end);
+
+      if (start > currentPosition) {
         spans.add(TextSpan(
-          text: text.substring(currentPosition, match.start),
+          text: text.substring(currentPosition, start),
           style: defaultStyle,
         ));
       }
       spans.add(TextSpan(
-        text: match.group(0),
+        text: text.substring(start, end),
         style: highlightStyle,
       ));
-      currentPosition = match.end;
+      currentPosition = end;
     }
 
     if (currentPosition < text.length) {
@@ -253,4 +275,49 @@ class SnippetBuilder {
 
     return spans;
   }
+
+  /// ממפה אינדקס מטקסט ללא ניקוד חזרה לטקסט עם ניקוד
+  static int _mapIndexBack(String original, int indexWithoutNikud) {
+    int currentOriginalIndex = 0;
+    int currentNikudFreeIndex = 0;
+
+    while (currentNikudFreeIndex < indexWithoutNikud &&
+        currentOriginalIndex < original.length) {
+      final charCode = original.codeUnitAt(currentOriginalIndex);
+      // אם התו הוא לא ניקוד
+      if (!(charCode >= 0x0591 && charCode <= 0x05C7)) {
+        currentNikudFreeIndex++;
+      }
+      currentOriginalIndex++;
+    }
+
+    // אחרי שמצאנו את המיקום, נדלג על כל תווי הניקוד שאחריו (אם יש כאלו)
+    // כדי להגיע לאות הבאה שאינה ניקוד או לסוף המילה
+    // הערה: למעשה זה תלוי אם זה start או end, אבל עבור end אנחנו רוצים לכלול את הניקוד של האות האחרונה.
+    return currentOriginalIndex;
+  }
+}
+
+class _CustomMatch implements Match {
+  @override
+  final int start;
+  @override
+  final int end;
+  final String _text;
+
+  _CustomMatch(this.start, this.end, this._text);
+
+  @override
+  String? operator [](int group) => group == 0 ? _text : null;
+  @override
+  String? group(int group) => this[group];
+  @override
+  int get groupCount => 0;
+  @override
+  List<String?> groups(List<int> groupIndices) =>
+      groupIndices.map((i) => group(i)).toList();
+  @override
+  RegExp get pattern => RegExp(''); // Not used
+  @override
+  String get input => ''; // Not used
 }

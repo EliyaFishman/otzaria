@@ -1,3 +1,4 @@
+import 'package:otzaria/data/data_providers/library_provider_manager.dart';
 import 'package:otzaria/data/data_providers/tantivy_data_provider.dart';
 import 'package:otzaria/search/search_query_builder.dart';
 import 'package:otzaria/search/utils/regex_patterns.dart';
@@ -26,7 +27,8 @@ class SearchRepository {
       int distance = 2,
       Map<String, String>? customSpacing,
       Map<int, List<String>>? alternativeWords,
-      Map<String, Map<String, bool>>? searchOptions}) async {
+      Map<String, Map<String, bool>>? searchOptions,
+      bool fetchText = true}) async {
     debugPrint('🚀 searchTexts called with query: "$query"');
 
     // בדיקת וריאציות כתיב מלא/חסר
@@ -84,6 +86,45 @@ class SearchRepository {
         slop: effectiveSlop,
         maxExpansions: maxExpansions,
         order: order);
+
+    // Fetch the actual text from the database for each search result if requested
+    if (fetchText) {
+      final Map<String, List<String>> bookCache = {};
+      for (int i = 0; i < results.length; i++) {
+        final result = results[i];
+        if (!result.isPdf) {
+          // Check if book lines are already in cache
+          List<String>? lines = bookCache[result.title];
+
+          if (lines == null) {
+            final fullText = await LibraryProviderManager.instance.getBookText(
+              result.title,
+            );
+            if (fullText != null) {
+              lines = fullText.split('\n');
+              bookCache[result.title] = lines;
+            }
+          }
+
+          if (lines != null) {
+            final segmentIndex = result.segment.toInt();
+
+            if (segmentIndex >= 0 && segmentIndex < lines.length) {
+              // Update the text in the result object with the original text from DB (including nikud)
+              results[i] = SearchResult(
+                title: result.title,
+                reference: result.reference,
+                text: lines[segmentIndex],
+                id: result.id,
+                segment: result.segment,
+                isPdf: result.isPdf,
+                filePath: result.filePath,
+              );
+            }
+          }
+        }
+      }
+    }
 
     debugPrint('✅ Search completed, found ${results.length} results');
     return results;
